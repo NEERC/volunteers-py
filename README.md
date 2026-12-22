@@ -22,6 +22,11 @@ pre-commit install
 uvicorn volunteers.app:app --reload
 ```
 
+### Experimental Rust backend
+
+The [Rust server](rust/README.md) uses the same UI and PostgreSQL schema.
+Run the existing browser tests against it with `E2E_BACKEND=rust pnpm --dir e2e test`.
+
 ## Structure
 ```
 ┌───────────────────────────┐
