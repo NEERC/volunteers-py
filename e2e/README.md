@@ -30,8 +30,8 @@ runs just log in.
 
 ## Running
 
-Requires the dev Postgres (`docker compose -f docker-compose-dev.yaml up db`), the backend
-virtualenv in `.venv` and `pnpm install` in `ui/`.
+Requires the dev Postgres (`docker compose -f docker-compose-dev.yaml up db`), stable Rust,
+the [migration dependencies](../README.md#backend) in `.venv` and `pnpm install` in `ui/`.
 
 ```bash
 pnpm --dir e2e install

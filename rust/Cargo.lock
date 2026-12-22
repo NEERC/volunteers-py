@@ -2555,6 +2555,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tokio-stream",
+ "tower",
  "zip",
 ]
 

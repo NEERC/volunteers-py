@@ -1,6 +1,6 @@
 # volunteers-rs
 
-An experimental Rust backend for the existing volunteers UI. Axum serves the HTTP API,
+The Rust backend for the existing volunteers UI. Axum serves the HTTP API,
 Socketioxide handles assignment updates, and SQLx talks directly to PostgreSQL.
 The binary embeds the existing certificate template, SVG and login page at build time.
 It does not start a Python service.
@@ -12,14 +12,14 @@ Run these commands from the repository root with stable Rust, Cargo and the
 
 ```sh
 cargo build --locked --manifest-path rust/Cargo.toml
-E2E_BACKEND=rust pnpm --dir e2e test
-E2E_BACKEND=rust pnpm --dir e2e stack
+pnpm --dir e2e test
+pnpm --dir e2e stack
 ```
 
 The last command leaves the UI at http://localhost:3001 for manual testing.
 The stack runs Alembic first and uses the repository's Keycloak and Telegram mocks.
 Stop any existing e2e stack and unset `E2E_STAND_URL` first so Playwright starts
-the local Rust server. The default stack still uses Uvicorn.
+the local Rust server. The same binary runs in the local stack and the backend image.
 
 ## Run the server directly
 
@@ -36,7 +36,7 @@ cargo run --locked --manifest-path rust/Cargo.toml
 The server reads the same Telegram and Keycloak settings as the Python app.
 Point them at test services before trying notifications or test sends. Assignment
 notifications and explicit test sends are independent of the queue worker.
-Set `VOLUNTEERS_MAILING__WORKER_ENABLED=true` to process queued mailings.
+The worker runs by default. Set `VOLUNTEERS_MAILING__WORKER_ENABLED=false` to disable it.
 The separate `bot` subcommand polls Telegram for incoming updates.
 
 ## Checks
@@ -49,12 +49,12 @@ cargo test --locked --manifest-path rust/Cargo.toml
 
 ## Compatibility
 
-- Python still owns database migrations and OpenAPI generation. Use FastAPI for
-  Swagger UI and client regeneration.
+- Alembic runs as a separate migration step. The server serves the checked-in
+  contract at `/api/v1/openapi.json`. The old Swagger UI is not bundled.
 - Templates and filter expressions use MiniJinja with strict undefined values and
   an execution budget. Python-specific expressions and Telegram HTML validation
-  can differ. The editor variable catalog in `src/mailing/variables.json` comes
-  from `template_variables()` in the Python service.
+  can differ. The editor variable catalog in `src/mailing/variables.json` must be
+  kept in sync with the rendering context.
 - Mailing events send full snapshots on change and on reconnect. Delivery errors,
   validation messages, export filenames and notification text can differ.
 - The end-to-end stack exercises test providers. Real provider behavior, load

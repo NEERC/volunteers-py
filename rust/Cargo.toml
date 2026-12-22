@@ -25,3 +25,6 @@ sqlx = { version = "0.8", default-features = false, features = ["postgres", "jso
 tokio = { version = "1", features = ["full"] }
 tokio-stream = "0.1"
 zip = { version = "4", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

@@ -9,4 +9,4 @@ start-ui:
 
 
 start-backend:
-    python3 -m uvicorn volunteers.app:app --reload
+    cargo run --locked --manifest-path rust/Cargo.toml

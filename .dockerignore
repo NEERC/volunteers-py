@@ -219,6 +219,3 @@ site
 **/psd
 **/thumb
 **/sketch
-
-# Local Rust builds
-rust/target/

@@ -176,6 +176,15 @@ fn routes(app: App) -> Router {
         .route_layer(middleware::from_fn_with_state(app.clone(), authenticated));
     Router::new()
         .nest("/api/v1", auth::routes().merge(private))
+        .route(
+            "/api/v1/openapi.json",
+            get(|| async {
+                (
+                    [("content-type", "application/json")],
+                    include_str!("../openapi.json"),
+                )
+            }),
+        )
         .route("/hc", get(|| async { Json("OK") }))
         .route("/metrics", get(metrics))
         .route("/metrics/", get(metrics))
@@ -316,7 +325,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         setting("SERVER__PORT", "8000")
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    if env("MAILING__WORKER_ENABLED") == "true" {
+    if setting("MAILING__WORKER_ENABLED", "true").eq_ignore_ascii_case("true") {
         tokio::spawn(telegram::worker(app.clone()));
     }
     eprintln!("volunteers-rs listening on {addr}");
@@ -327,3 +336,6 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod contract;
