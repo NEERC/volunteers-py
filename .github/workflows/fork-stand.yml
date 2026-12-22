@@ -1,0 +1,38 @@
+name: Fork stand
+
+# This workflow runs on the PR, with no secrets or write token. Stands verifies the
+# GitHub review and the PR head independently before building anything for deployment.
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ labeled, unlabeled, synchronize, reopened, closed ]
+
+permissions: {}
+
+# Stands reads the successful job's name to identify the request and PR number.
+jobs:
+  approve:
+    name: Deploy pr-${{ github.event.number }}
+    if: |
+      github.event.pull_request.head.repo.id != github.event.repository.id &&
+      ((github.event.action == 'labeled' && github.event.label.name == 'deploy-stand') ||
+       ((github.event.action == 'synchronize' || github.event.action == 'reopened') &&
+        contains(github.event.pull_request.labels.*.name, 'deploy-stand')))
+    concurrency: &stand-request
+      group: fork-stand-${{ github.event.number }}
+      cancel-in-progress: true
+    environment: staging-forks
+    runs-on: ubuntu-latest
+    steps:
+    - run: echo "Approved ${{ github.event.pull_request.head.sha }}"
+
+  remove:
+    name: Remove pr-${{ github.event.number }}
+    if: |
+      github.event.pull_request.head.repo.id != github.event.repository.id &&
+      ((github.event.action == 'unlabeled' && github.event.label.name == 'deploy-stand') ||
+       (github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'deploy-stand')))
+    concurrency: *stand-request
+    runs-on: ubuntu-latest
+    steps:
+    - run: echo "Stand no longer requested"
