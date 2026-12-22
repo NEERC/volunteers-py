@@ -1,62 +1,26 @@
-ARG PYTHON_VERSION="3.13"
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY rust/ rust/
+COPY volunteers/auth.html volunteers/
+COPY volunteers/static/ volunteers/static/
+COPY volunteers/templates/ volunteers/templates/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/rust/target \
+    cargo build --release --locked --manifest-path rust/Cargo.toml && \
+    install -m 755 rust/target/release/volunteers-rs /usr/local/bin/volunteers-rs
 
-FROM python:${PYTHON_VERSION}-slim AS python-base
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    PYTHONFAULTHANDLER=1 \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONHASHSEED=random \
-    PIP_NO_CACHE_DIR=off \
-    PIP_DISABLE_PIP_VERSION_CHECK=on \
-    PIP_DEFAULT_TIMEOUT=100 \
-    PYSETUP_PATH="/opt/pysetup" \
-    VENV_PATH="/opt/pysetup/.venv"
-
-ENV PATH="$VENV_PATH/bin:$PATH"
-
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-FROM python-base AS backend-build
-
-ARG POETRY_VERSION="2.2.1"
-
-ENV POETRY_NO_INTERACTION=1 \
-    POETRY_VIRTUALENVS_CREATE=true \
-    POETRY_VIRTUALENVS_IN_PROJECT=true \
-    POETRY_VIRTUALENVS_OPTIONS_ALWAYS_COPY=true \
-    POETRY_CACHE_DIR="/var/cache/pypoetry" \
-    POETRY_HOME="/opt/poetry" \
-    POETRY_VERSION=$POETRY_VERSION
-
-ENV PATH="$POETRY_HOME/bin:$PATH"
-
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-RUN curl -sSL https://install.python-poetry.org | python3 -
-
-WORKDIR $PYSETUP_PATH
-COPY pyproject.toml poetry.lock ./
-
-RUN --mount=type=cache,id=poetry,target=$POETRY_CACHE_DIR \
-    poetry install --without dev --no-root
-
-
-FROM python-base AS backend
-
+# Compose uses this image for both the migration job and the server.
+FROM python:3.13-slim-bookworm AS backend
 WORKDIR /app
-
-COPY alembic.ini /app/
-COPY --from=backend-build $PYSETUP_PATH $PYSETUP_PATH
-COPY volunteers/ /app/volunteers/
-
-ENV FASTAPI_ENV=production
-
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY alembic.ini ./
+COPY volunteers/__init__.py volunteers/
+COPY volunteers/alembic/ volunteers/alembic/
+COPY volunteers/models/ volunteers/models/
+COPY --from=build /usr/local/bin/volunteers-rs /usr/local/bin/
+ENV VOLUNTEERS_SERVER__HOST=0.0.0.0
 EXPOSE 8000
-
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "-k", "uvicorn.workers.UvicornWorker", "volunteers.app:app"]
+CMD ["volunteers-rs"]

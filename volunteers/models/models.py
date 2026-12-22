@@ -15,8 +15,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from volunteers.schemas.application_form import ApplicationFormExtraFields
-
 from .attendance import Attendance
 from .base import Base, TimestampMixin
 from .gender import Gender
@@ -117,17 +115,12 @@ class ApplicationForm(Base, TimestampMixin):
 
     # Fields that do not participate in business logic (itmo_group, comments,
     # additional_skills, needs_invitation, lives_in_vyazma, ...).
-    # Use the `extras` property for typed access.
     extra_fields: Mapped[dict[str, Any]] = mapped_column(
         MutableDict.as_mutable(JSONB),
         default=dict,
         server_default="{}",
         nullable=False,
     )
-
-    @property
-    def extras(self) -> ApplicationFormExtraFields:
-        return ApplicationFormExtraFields.model_validate(self.extra_fields or {})
 
     desired_positions: Mapped[set[Position]] = relationship(
         secondary="application_form_position_association",

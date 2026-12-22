@@ -1,0 +1,356 @@
+[
+  {
+    "name": "user",
+    "type": "object",
+    "nullable": false,
+    "description": "Recipient",
+    "assignment_only": false,
+    "fields": [
+      {
+        "name": "first_name_ru",
+        "type": "str",
+        "nullable": false,
+        "description": "First name (Russian)",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "last_name_ru",
+        "type": "str",
+        "nullable": false,
+        "description": "Last name (Russian)",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "patronymic_ru",
+        "type": "str",
+        "nullable": true,
+        "description": "Patronymic (Russian)",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "first_name_en",
+        "type": "str",
+        "nullable": false,
+        "description": "First name (English)",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "last_name_en",
+        "type": "str",
+        "nullable": false,
+        "description": "Last name (English)",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "telegram_username",
+        "type": "str",
+        "nullable": true,
+        "description": "Telegram username",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "phone",
+        "type": "str",
+        "nullable": true,
+        "description": "Phone",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "email",
+        "type": "str",
+        "nullable": true,
+        "description": "Email",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  },
+  {
+    "name": "form",
+    "type": "object",
+    "nullable": false,
+    "description": "Application form",
+    "assignment_only": false,
+    "fields": [
+      {
+        "name": "itmo_group",
+        "type": "str",
+        "nullable": true,
+        "description": "ITMO group",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "needs_invitation",
+        "type": "bool",
+        "nullable": false,
+        "description": "Needs an invitation",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "extra_fields",
+        "type": "dict",
+        "nullable": false,
+        "description": "Custom application form fields",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  },
+  {
+    "name": "year",
+    "type": "object",
+    "nullable": false,
+    "description": "Year",
+    "assignment_only": false,
+    "fields": [
+      {
+        "name": "id",
+        "type": "int",
+        "nullable": false,
+        "description": "Year ID",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "year_name",
+        "type": "str",
+        "nullable": false,
+        "description": "Year name",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  },
+  {
+    "name": "assignment",
+    "type": "object",
+    "nullable": false,
+    "description": "Matched assignment (only with an assignment filter)",
+    "assignment_only": true,
+    "fields": [
+      {
+        "name": "day",
+        "type": "object",
+        "nullable": false,
+        "description": "Day",
+        "assignment_only": false,
+        "fields": [
+          {
+            "name": "id",
+            "type": "int",
+            "nullable": false,
+            "description": "Day ID",
+            "assignment_only": false,
+            "fields": []
+          },
+          {
+            "name": "name",
+            "type": "str",
+            "nullable": false,
+            "description": "Day name",
+            "assignment_only": false,
+            "fields": []
+          },
+          {
+            "name": "information",
+            "type": "str",
+            "nullable": false,
+            "description": "Day information",
+            "assignment_only": false,
+            "fields": []
+          }
+        ]
+      },
+      {
+        "name": "position",
+        "type": "object",
+        "nullable": false,
+        "description": "Position",
+        "assignment_only": false,
+        "fields": [
+          {
+            "name": "id",
+            "type": "int",
+            "nullable": false,
+            "description": "Position ID",
+            "assignment_only": false,
+            "fields": []
+          },
+          {
+            "name": "name",
+            "type": "str",
+            "nullable": false,
+            "description": "Position name",
+            "assignment_only": false,
+            "fields": []
+          },
+          {
+            "name": "description",
+            "type": "str",
+            "nullable": true,
+            "description": "Position description",
+            "assignment_only": false,
+            "fields": []
+          }
+        ]
+      },
+      {
+        "name": "hall",
+        "type": "object",
+        "nullable": true,
+        "description": "Hall, empty when not assigned to a hall",
+        "assignment_only": false,
+        "fields": [
+          {
+            "name": "id",
+            "type": "int",
+            "nullable": false,
+            "description": "Hall ID",
+            "assignment_only": false,
+            "fields": []
+          },
+          {
+            "name": "name",
+            "type": "str",
+            "nullable": false,
+            "description": "Hall name",
+            "assignment_only": false,
+            "fields": []
+          },
+          {
+            "name": "description",
+            "type": "str",
+            "nullable": true,
+            "description": "Hall description",
+            "assignment_only": false,
+            "fields": []
+          }
+        ]
+      },
+      {
+        "name": "attendance",
+        "type": "str",
+        "nullable": false,
+        "description": "Attendance: yes, no, late, sick, unknown or confirmed",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "information",
+        "type": "str",
+        "nullable": false,
+        "description": "Assignment information",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  },
+  {
+    "name": "day",
+    "type": "object",
+    "nullable": false,
+    "description": "Day of the assignment",
+    "assignment_only": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "int",
+        "nullable": false,
+        "description": "Day ID",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "name",
+        "type": "str",
+        "nullable": false,
+        "description": "Day name",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "information",
+        "type": "str",
+        "nullable": false,
+        "description": "Day information",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  },
+  {
+    "name": "position",
+    "type": "object",
+    "nullable": false,
+    "description": "Position of the assignment",
+    "assignment_only": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "int",
+        "nullable": false,
+        "description": "Position ID",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "name",
+        "type": "str",
+        "nullable": false,
+        "description": "Position name",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "description",
+        "type": "str",
+        "nullable": true,
+        "description": "Position description",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  },
+  {
+    "name": "hall",
+    "type": "object",
+    "nullable": true,
+    "description": "Hall of the assignment, empty when not assigned to a hall",
+    "assignment_only": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "int",
+        "nullable": false,
+        "description": "Hall ID",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "name",
+        "type": "str",
+        "nullable": false,
+        "description": "Hall name",
+        "assignment_only": false,
+        "fields": []
+      },
+      {
+        "name": "description",
+        "type": "str",
+        "nullable": true,
+        "description": "Hall description",
+        "assignment_only": false,
+        "fields": []
+      }
+    ]
+  }
+]

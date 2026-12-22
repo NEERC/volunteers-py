@@ -8,55 +8,42 @@ then run `caddy run` (might ask for sudo)
 ## UI
 
 ```bash
-cd ui
-npm install
-npm run dev
+pnpm --dir ui install --frozen-lockfile
+pnpm --dir ui run dev
 ```
 
-## backend
+## Backend
+
+The [Rust backend](rust/README.md) serves HTTP and Socket.IO and runs the
+Telegram mailing worker. Python 3.13 is used for database migrations.
+Install stable Rust, start PostgreSQL 16 and configure the local environment.
 
 ```bash
-poetry install
-poetry run ruff check
-pre-commit install
-uvicorn volunteers.app:app --reload
+docker compose -f docker-compose-dev.yaml up -d db
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp -n .env.example .env
+```
+
+Set a fresh `VOLUNTEERS_JWT__SECRET` in `.env`, configure the login providers and
+set `VOLUNTEERS_SERVER__HOST=127.0.0.1` for local development. Use the
+[isolated browser tests](e2e/README.md) to work with mock providers.
+
+```bash
+.venv/bin/alembic upgrade head
+cargo run --locked --manifest-path rust/Cargo.toml
 ```
 
 ## Structure
-```
-┌───────────────────────────┐
-│  Presentation (FastAPI)   │  ← HTTP, GraphQL, CLI, Celery tasks …
-├───────────────────────────┤
-│  Application / Service    │  ← Use-cases, commands, orchestrates work
-├───────────────────────────┤
-│  Domain                   │  ← Entities, Value Objects, Aggregates, Domain Events
-├───────────────────────────┤
-│  Infrastructure / Adapters│  ← SQLAlchemy, Redis, Email, 3rd-party APIs
-└───────────────────────────┘
-```
 
-```
-volunteers/
-├── api/
-│   └── v1/ # Controllers for API v1
-├── core/
-│   ├── di.py # Dependency injection
-│   ├── db.py # Database connection
-│   ├── config.py # Configuration
-│   └── logger.py # Logger
-├── models/
-│   └── base.py # base model for ORM models
-├── schemas/
-│   └── base.py # Base schema for Pydantic models - both request and response
-├── services/
-│   └── base.py # Base service for business logic
-├── utils/
-├── auth/ # Auth services
-├── tests/
-└── __main__.py
-
-```
-
+- `rust/src/` contains the server, Telegram bot and mailing worker.
+- `rust/openapi.json` defines the HTTP contract. Update it alongside the
+  handlers and regenerate the client with `pnpm --dir ui run openapi-ts`.
+- `volunteers/models/` and `volunteers/alembic/` contain SQLAlchemy metadata and
+  migration history. Run `.venv/bin/alembic check` after applying migrations.
+- `volunteers/templates/`, `volunteers/static/` and `volunteers/auth.html`
+  are embedded in the binary at build time.
+- `ui/` contains the React application and `e2e/` contains the Playwright suite.
 
 ## TODO:
 

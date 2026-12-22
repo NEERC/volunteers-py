@@ -26,7 +26,7 @@
 **Исправлено.** `connect` принимает `auth`, клиент заново подписывается на комнату дня
 после каждого переподключения и берёт актуальный токен. `test.fail` в e2e снят.
 
-**Где:** [volunteers/sockets/assignments.py:13](../volunteers/sockets/assignments.py),
+**Где:** [volunteers/sockets/assignments.py:13](https://github.com/NEERC/volunteers-py/blob/d7e6b6dde04418db9ce75a303ec250cc9d9d2d3a/volunteers/sockets/assignments.py),
 клиент [ui/src/integrations/socketio/socket.ts](../ui/src/integrations/socketio/socket.ts).
 
 **Суть.** Обработчик подключения объявлен как `async def connect(sid, environ)`. Клиент
@@ -91,7 +91,7 @@ contacts (`contacts.tsx:245`) и в форме регистрации.
 
 ## 4. `/results` показывает не всех зарегистрированных
 
-**Где:** [volunteers/services/year.py:1149](../volunteers/services/year.py) (`get_year_results`),
+**Где:** [volunteers/services/year.py:1149](https://github.com/NEERC/volunteers-py/blob/d7e6b6dde04418db9ce75a303ec250cc9d9d2d3a/volunteers/services/year.py) (`get_year_results`),
 подзаголовок в [ui/src/routes/_logged-in/$yearId/results.tsx:117](../ui/src/routes/_logged-in/$yearId/results.tsx).
 
 **Суть.** `get_year_results` пропускает волонтёров, у которых нет ни одного дня с посещением

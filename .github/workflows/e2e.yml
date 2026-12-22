@@ -37,32 +37,19 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Set PYTHONPATH
-      run: echo "PYTHONPATH=$(pwd)" >> $GITHUB_ENV
-
     - name: Set up Python 3.13
       id: setup-python
       uses: actions/setup-python@v7
       with:
         python-version: "3.13"
 
-    - name: Install Poetry
-      uses: snok/install-poetry@v1
-      with:
-        version: latest
-        virtualenvs-create: true
-        virtualenvs-in-project: true
+    - name: Install migration dependencies
+      run: |
+        python -m venv .venv
+        .venv/bin/pip install -r requirements.txt
 
-    - name: Load cached venv
-      id: cached-poetry-dependencies
-      uses: actions/cache@v6
-      with:
-        path: .venv
-        key: venv-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('**/poetry.lock') }}
-
-    - name: Install dependencies
-      if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
-      run: poetry install --no-interaction --no-root
+    - name: Build backend before starting Playwright
+      run: cargo build --locked --manifest-path rust/Cargo.toml
 
     - name: Setup pnpm
       uses: pnpm/action-setup@v6
