@@ -1,7 +1,8 @@
 # Deployment
 
 The app is deployed from the images built by `.github/workflows/docker.yml`
-(`ghcr.io/neerc/volunteers-py/<image>:sha-<commit>`), nothing is built on the servers.
+and stored at `ghcr.io/neerc/volunteers-py/<image>`. The usual tag is `sha-<short commit>`.
+Fork stands use `fork-<full commit>`. Nothing is built on the servers.
 
 | File | |
 |---|---|
@@ -27,18 +28,34 @@ applied on container start by `ui/docker-entrypoint.sh`.
 
 | Stand | When | External systems | Database |
 |---|---|---|---|
-| `pr-<N>` | label `deploy-stand` on a pull request (redeployed on every push while it's there), or a manual run on its branch | mocked | recreated on every deploy, filled by the e2e tests |
+| `pr-<N>` (same repository) | label `deploy-stand` (redeployed on every push while it's there), or a manual run on the branch | mocked | recreated on every deploy, filled by the e2e tests |
+| `pr-<N>` (fork) | label `deploy-stand` and approval in `staging-forks` for each push | mocked | recreated on every deploy, filled by the e2e tests |
 | `preprod` | manual run on `main` | real (environment `preprod`) | kept, `reset_db` input drops it |
 
-A pull request stand is removed when the pull request is closed or the label is removed,
-and by the nightly sweep for closed pull requests. A manual run with `destroy` removes
-the stand of the branch. Pull requests from forks get no stand.
+Closing the pull request or removing the label removes the stand. A manual run with
+`destroy` removes the stand of the selected branch. The nightly sweep removes stands of
+closed pull requests in case their cleanup events were missed.
 
 After a pull request stand is deployed, the e2e tests run against it
 (`E2E_STAND_URL`, see `e2e/README.md`), and a comment in the pull request lists the URL,
 the result and the users of the run. On a mock stand **Sign in with ITMO ID** accepts any
 username (`e2e-admin` is an admin), Telegram messages are at `/__mock/telegram/messages`.
 The Telegram login widget does not work there.
+
+### Deploying a fork
+
+1. Add the `deploy-stand` label to an open pull request targeting `main`.
+2. Review the current head, including the Dockerfiles and startup scripts. Only approve
+   code you trust to run on the shared staging server.
+3. Open **Fork stand** in the PR checks. Click **Review deployments**, select
+   **staging-forks** and click **Approve and deploy**. Each new push requests a fresh
+   approval while the label is present. The previous stand stays up until redeployed
+   or removed.
+
+The fork workflow has no secrets or write permissions. The **Stands** workflow on
+`main` checks GitHub's review history for that run and verifies the PR, label and
+head commit before building. Only the isolated, read-only image build checks out
+the approved commit. Publishing, SSH, Compose and e2e tests use the code on `main`.
 
 ### Staging server
 
@@ -69,7 +86,11 @@ Repository variables and secrets (used by all stands):
 
 Environments:
 
-- `staging`: pull request stands, nothing to configure (created on the first deploy);
+- `staging` is used for pull request stands and is created on the first deploy.
+- `staging-forks` gates each fork build. In **Settings → Environments**, enable
+  **Required reviewers**, select the maintainers, and disable administrator bypass.
+  Keep this environment free of secrets. Without an approved review the stand
+  workflow refuses to build the fork.
 - `preprod`: deployment branches limited to `main`. Secrets and variables `VOLUNTEERS_*`
   of the backend (as in `.env.example`, the database is configured by `compose.yaml`),
   variables `TELEGRAM_BOT_HANDLE` and `TELEGRAM_BOT_ORIGIN` (`https://preprod.<STAND_DOMAIN>`).

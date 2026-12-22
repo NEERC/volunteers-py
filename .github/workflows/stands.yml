@@ -1,9 +1,10 @@
 name: Stands
 
 # Test stands on the staging server, see deploy/README.md:
-#  - pr-<N>: a pull request with the `deploy-stand` label (or a manual run on its branch).
+#  - pr-<N>: the `deploy-stand` label or a manual run on a branch of this repository.
+#    For forks, each head must be approved in the Fork stand workflow.
 #    External systems are mocked, the database is recreated on every deploy and filled
-#    by the e2e tests. Removed when the pull request is closed or the label is removed.
+#    by the e2e tests. See deploy/README.md for cleanup.
 #  - preprod: a manual run on main. Real Keycloak and Telegram (environment `preprod`),
 #    the database is kept between deploys.
 
@@ -11,6 +12,10 @@ on:
   pull_request:
     branches: [ main ]
     types: [ labeled, unlabeled, synchronize, reopened, closed ]
+  # Fork PRs have no access to SSH or GHCR. Handle approved requests on main.
+  workflow_run:
+    workflows: [ Fork stand ]
+    types: [ completed ]
   workflow_dispatch:
     inputs:
       action:
@@ -23,7 +28,7 @@ on:
         type: boolean
         default: false
   schedule:
-    # Removes the stands of closed pull requests, in case their events were missed
+    # Remove stands of closed pull requests if cleanup events were missed
     - cron: "0 3 * * *"
 
 permissions:
@@ -36,9 +41,15 @@ env:
 jobs:
   plan:
     name: Plan
-    if: github.event_name != 'schedule'
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository &&
+        github.event.workflow_run.head_repository.id != github.event.repository.id)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -49,23 +60,69 @@ jobs:
       environment: ${{ steps.plan.outputs.environment }}
       host: ${{ steps.plan.outputs.host }}
       image-tag: ${{ steps.plan.outputs.image-tag }}
+      fork-sha: ${{ steps.plan.outputs.fork-sha }}
     steps:
     - name: Decide what to do
       id: plan
+      shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         EVENT: ${{ github.event_name }}
         PR_ACTION: ${{ github.event.action }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        FORK_RUN: ${{ github.event.workflow_run.id }}
+        FORK_ID: ${{ github.event.workflow_run.head_repository.id }}
+        FORK_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        FORK_SHA: ${{ github.event.workflow_run.head_sha }}
         EVENT_LABEL: ${{ github.event.label.name }}
         HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, env.STAND_LABEL) }}
-        SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         INPUT_ACTION: ${{ inputs.action }}
         STAND_DOMAIN: ${{ vars.STAND_DOMAIN }}
       run: |
         action=none
         pr=
-        if [ "$EVENT" = pull_request ]; then
+        fork_sha=
+        # Same tag as docker/metadata-action type=sha in docker.yml
+        image_tag="sha-${GITHUB_SHA::7}"
+        if [ "$EVENT" = workflow_run ]; then
+          # workflow_run.pull_requests can be empty for forks. Treat the job name
+          # only as a hint and verify its PR against GitHub's run and pull data.
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$FORK_RUN"
+          request=$(gh api "$run/jobs" --jq '.jobs[] | select(.conclusion == "success") | .name')
+          if ! [[ "$request" =~ ^(Deploy|Remove)\ pr-([1-9][0-9]*)$ ]]; then
+            echo "No stand requested"
+            exit 0
+          fi
+          command="${BASH_REMATCH[1]}"
+          pr="${BASH_REMATCH[2]}"
+          pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr")
+          if ! jq -e --argjson repo "$FORK_ID" --arg branch "$FORK_BRANCH" --arg sha "$FORK_SHA" '
+            .base.ref == "main" and .head.repo.id == $repo and .head.repo.id != .base.repo.id and
+            .head.ref == $branch and .head.sha == $sha
+          ' <<< "$pull" > /dev/null; then
+            echo "The request does not match the current PR head"
+            exit 0
+          fi
+
+          requested=$(jq -r --arg label "$STAND_LABEL" '
+            .state == "open" and any(.labels[]; .name == $label)
+          ' <<< "$pull")
+          if [ "$command" = Deploy ] && [ "$requested" = true ]; then
+            # A fork can change its workflow or skip the environment. Only
+            # GitHub's review history can authorize building this specific run.
+            if ! gh api "$run/approvals" | jq -e '
+              any(.[]; .state == "approved" and any(.environments[]; .name == "staging-forks"))
+            ' > /dev/null; then
+              echo "::error::This run has no approval for staging-forks"
+              exit 1
+            fi
+            fork_sha="$FORK_SHA"
+            image_tag="fork-$fork_sha"
+            action=deploy
+          elif [ "$command" = Remove ] && [ "$requested" = false ]; then
+            action=destroy
+          fi
+        elif [ "$EVENT" = pull_request ]; then
           pr="$PR_NUMBER"
           case "$PR_ACTION" in
             labeled) [ "$EVENT_LABEL" = "$STAND_LABEL" ] && action=deploy ;;
@@ -73,12 +130,7 @@ jobs:
             synchronize | reopened) [ "$HAS_LABEL" = true ] && action=deploy ;;
             closed) [ "$HAS_LABEL" = true ] && action=destroy ;;
           esac
-          # A pull request from a fork has no access to the secrets and can't push images
-          if [ "$action" = deploy ] && [ "$SAME_REPO" != true ]; then
-            echo "::warning::Stands are not deployed for pull requests from forks"
-            action=none
-          fi
-        else
+        elif [ "$EVENT" = workflow_dispatch ]; then
           action="$INPUT_ACTION"
           if [ "$GITHUB_REF_NAME" != main ]; then
             pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --state open \
@@ -111,8 +163,8 @@ jobs:
           echo "mode=$mode"
           echo "environment=$environment"
           echo "host=$name.$STAND_DOMAIN"
-          # Same tag as docker/metadata-action `type=sha` in docker.yml
-          echo "image-tag=sha-${GITHUB_SHA::7}"
+          echo "image-tag=$image_tag"
+          echo "fork-sha=$fork_sha"
         } | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -123,6 +175,8 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/docker.yml
+    with:
+      fork-sha: ${{ needs.plan.outputs.fork-sha }}
 
   deploy:
     name: Deploy ${{ needs.plan.outputs.name }}
@@ -134,6 +188,7 @@ jobs:
     permissions:
       contents: read
       packages: read
+      pull-requests: read
     environment:
       name: ${{ needs.plan.outputs.environment }}
       url: https://${{ needs.plan.outputs.host }}
@@ -143,6 +198,21 @@ jobs:
       HOST: ${{ needs.plan.outputs.host }}
       IMAGE_TAG: ${{ needs.plan.outputs.image-tag }}
     steps:
+    - name: Check that the approved commit is still current
+      if: needs.plan.outputs.fork-sha != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ needs.plan.outputs.pr }}
+        SHA: ${{ needs.plan.outputs.fork-sha }}
+      run: |
+        gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+          jq -e --arg sha "$SHA" --arg label "$STAND_LABEL" '
+            .state == "open" and .base.ref == "main" and .head.repo.id != null and
+            .head.sha == $sha and any(.labels[]; .name == $label)
+          '
+
+    # For fork stands use the deploy scripts, compose files and local actions from main.
     - uses: actions/checkout@v7
 
     - name: Set up SSH
@@ -235,7 +305,10 @@ jobs:
     env:
       E2E_STAND_URL: https://${{ needs.plan.outputs.host }}
     steps:
+    # As in deploy, the fork supplies only the images. Run the tests from main.
     - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
     # Users and entities created by the tests get the tag in their names
     - name: Set the run tag
