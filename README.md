@@ -2,25 +2,32 @@
 
 ## Development
 
-add `127.0.0.1	nerc-volunteers.itmo.ru` to `/etc/hosts`
-then run `caddy run` (might ask for sudo)
-
-## UI
+From the project root, use [mise](https://mise.jdx.dev/) to install the tools and dependencies.
+`setup` creates `.venv` and copies `.env.example` to `.env` only if `.env` is missing.
 
 ```bash
-cd ui
-npm install
-npm run dev
+mise trust
+mise install
+mise run setup
 ```
 
-## backend
+Review the database URL in `.env` before applying migrations. For the default local database,
+start PostgreSQL with Docker Compose. Skip `mise run db` if PostgreSQL is already running.
 
 ```bash
-poetry install
-poetry run ruff check
-pre-commit install
-uvicorn volunteers.app:app --reload
+mise run db
+mise run migrate
+mise run dev
 ```
+
+The UI runs on http://localhost:3000 and proxies API requests to http://localhost:8000.
+To use HTTPS, add `127.0.0.1 nerc-volunteers.itmo.ru` to `/etc/hosts` and run
+`mise exec -- caddy run` in another terminal.
+
+Run `mise run check` for lint and type checks, `mise run test` for backend and UI tests,
+or `mise tasks` to list all tasks. To enable Git hooks, run `.venv/bin/pre-commit install`.
+For [e2e tests](e2e/README.md), install Chromium once with
+`mise exec -- pnpm --dir e2e exec playwright install chromium`, then run `mise run e2e`.
 
 ## Structure
 ```

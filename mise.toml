@@ -1,0 +1,72 @@
+[settings]
+idiomatic_version_file_enable_tools = ["python"]
+
+[tools]
+poetry = "2.2.1"
+node = "22.19"
+pnpm = "10.0.0"
+just = "1"
+caddy = "2"
+
+[env]
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.setup]
+description = "Prepare local configuration and install backend, UI and e2e dependencies"
+run = [
+  "test -e .env || cp .env.example .env",
+  "poetry install --no-root",
+  "pnpm --dir ui install --frozen-lockfile",
+  "pnpm --dir e2e install --frozen-lockfile",
+]
+
+[tasks.db]
+description = "Start the development PostgreSQL database"
+run = "docker compose -f docker-compose-dev.yaml up -d --wait db"
+
+[tasks.migrate]
+description = "Apply pending database migrations"
+run = ".venv/bin/alembic upgrade head"
+
+[tasks.dev]
+description = "Start the backend and UI together"
+depends = ["dev:backend", "dev:ui"]
+
+[tasks."dev:backend"]
+description = "Start FastAPI with auto-reload"
+run = "just start-backend"
+
+[tasks."dev:ui"]
+description = "Start the Vite development server"
+run = "just start-ui"
+
+[tasks.check]
+description = "Run linters and type checks"
+run = [
+  ".venv/bin/ruff check --no-fix .",
+  ".venv/bin/mypy .",
+  "pnpm --dir ui run check",
+  "pnpm --dir ui run typecheck",
+  "pnpm --dir e2e run typecheck",
+]
+
+[tasks.test]
+description = "Run backend and UI tests"
+depends = ["test:backend", "test:ui"]
+
+[tasks."test:backend"]
+description = "Run pytest"
+run = ".venv/bin/python -m pytest"
+
+[tasks."test:ui"]
+description = "Run Vitest"
+run = "pnpm --dir ui test"
+
+[tasks.e2e]
+description = "Run Playwright tests"
+run = "pnpm --dir e2e test"
+
+[tasks.codegen]
+description = "Regenerate the API client and route tree with the backend running"
+dir = "ui"
+run = ["pnpm run openapi-ts", "pnpm exec vite build"]
