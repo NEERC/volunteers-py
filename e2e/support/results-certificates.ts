@@ -99,3 +99,31 @@ export async function markAttendance(
   await cell.getByText(/^(Yes|No|Late|Sick|Unknown)$/).click();
   await expect(cell.getByText(label, { exact: true })).toBeVisible();
 }
+
+export async function selectAttendanceFilter(
+  page: Page,
+  label: string,
+  value: string,
+) {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: value, exact: true }).click();
+  await page.keyboard.press("Escape");
+}
+
+/** Capture the copy action in the test page without writing to the system clipboard. */
+export async function copyAttendance(page: Page): Promise<string> {
+  await page.evaluate(() => {
+    let text = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          text = value;
+        },
+        readText: async () => text,
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Copy data" }).click();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
