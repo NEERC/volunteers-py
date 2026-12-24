@@ -1,10 +1,10 @@
 import { Alert, Box, Button, Paper, Typography } from "@mui/material";
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { getAttendanceLabel } from "@/components/AttendanceSelector";
 import { ConfirmedMark } from "@/components/ConfirmedMark";
 import { useAssignmentConfirmation, useConfirmAssignment } from "@/data";
 import { apiErrorMessage } from "@/utils/apiErrorHandling";
+import { getAttendanceLabel } from "@/utils/attendance";
 
 // Linked from mailings only, not shown in the menu
 export const Route = createFileRoute("/_logged-in/$yearId/days/$dayId/confirm")(

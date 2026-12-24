@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { VolunteersApiV1AttendanceSchemasAttendanceItem as AttendanceItem } from "@/client/types.gen";
 import {
-  flattenVolunteers,
+  attendanceTsv,
   getAttendanceSortRank,
-} from "@/routes/_logged-in/$yearId/attendance";
+  getAttendanceView,
+  parseAttendanceSearch,
+} from "@/utils/attendance";
 
 function makeItem(overrides: Partial<AttendanceItem> = {}): AttendanceItem {
   return {
@@ -13,6 +15,7 @@ function makeItem(overrides: Partial<AttendanceItem> = {}): AttendanceItem {
     user_id: 1,
     user_name: "Alice",
     user_telegram: null,
+    isu_id: 123456,
     position_id: 1,
     position_name: "Operator",
     hall_id: null,
@@ -45,49 +48,206 @@ describe("getAttendanceSortRank", () => {
   });
 });
 
-describe("flattenVolunteers", () => {
-  test("merges days of the same user and position into one row", () => {
-    const result = flattenVolunteers([
-      makeItem({ day_id: 1, attendance: "yes" }),
-      makeItem({ day_id: 2, day_name: "Day 2", attendance: "no" }),
-    ]);
+const friday = makeItem({
+  day_id: 1,
+  day_name: "Fri",
+  hall_id: 7,
+  hall_name: "A",
+  attendance: "late",
+});
+const saturday = makeItem({
+  day_id: 2,
+  day_name: "Sat",
+  position_id: 2,
+  position_name: "Desk",
+});
+const sunday = makeItem({
+  ...friday,
+  day_id: 3,
+  day_name: "Sun",
+  attendance: "unknown",
+});
+const monday = makeItem({
+  ...friday,
+  day_id: 4,
+  day_name: "Mon",
+  hall_id: 8,
+  hall_name: "B",
+});
+const bob = makeItem({
+  user_id: 2,
+  user_name: "Bob",
+  day_id: 2,
+  day_name: "Sat",
+  isu_id: null,
+});
+const items = [monday, saturday, bob, friday, sunday];
 
-    expect(result).toHaveLength(1);
-    expect(result[0]?.attendanceByDay.get(1)?.attendance).toBe("yes");
-    expect(result[0]?.attendanceByDay.get(2)?.attendance).toBe("no");
+describe("getAttendanceView", () => {
+  test("groups by person and then by role and hall in order of first day", () => {
+    const { volunteers, displayedDays } = getAttendanceView(items, {});
+    expect(volunteers.map((v) => v.first.user_name)).toEqual(["Alice", "Bob"]);
+    expect(displayedDays.map((day) => day.day_name)).toEqual([
+      "Fri",
+      "Sat",
+      "Sun",
+      "Mon",
+    ]);
+    const alice = volunteers[0];
+    expect(alice.first).toBe(friday);
+    expect(Array.from(alice.byDay.values())).toEqual([
+      friday,
+      saturday,
+      sunday,
+      monday,
+    ]);
+    expect(
+      Array.from(alice.roles.values(), (role) =>
+        Array.from(role.byDay.values()),
+      ),
+    ).toEqual([[friday, sunday], [saturday], [monday]]);
   });
 
-  test("keeps the same user in different positions as separate rows", () => {
-    const result = flattenVolunteers([
-      makeItem({ position_id: 1, position_name: "Operator" }),
-      makeItem({ position_id: 2, position_name: "Coordinator" }),
-    ]);
-
-    expect(result).toHaveLength(2);
-    expect(result.map((v) => v.position_id).sort()).toEqual([1, 2]);
-  });
-
-  test("copies user and position fields to the row", () => {
-    const result = flattenVolunteers([
-      makeItem({
-        user_id: 7,
-        user_name: "Bob",
-        user_telegram: "bob",
-        position_id: 3,
-        position_name: "Cook",
-        hall_id: 5,
-        hall_name: "Main Hall",
-      }),
-    ]);
-
-    expect(result[0]).toMatchObject({
-      user_id: 7,
-      user_name: "Bob",
-      user_telegram: "bob",
-      position_id: 3,
-      position_name: "Cook",
-      hall_id: 5,
-      hall_name: "Main Hall",
+  test("a single day keeps only its assignments and preserves tabs", () => {
+    const { volunteers, days, displayedDays } = getAttendanceView(items, {
+      day: 3,
     });
+    expect(days).toHaveLength(4);
+    expect(displayedDays.map((day) => day.day_id)).toEqual([3]);
+    expect(volunteers).toHaveLength(1);
+    expect(volunteers[0].roles.size).toBe(1);
+    expect(volunteers[0].first).toBe(sunday);
+  });
+
+  test("all conditions must hold for one assignment", () => {
+    const result = getAttendanceView(items, {
+      positions: [2],
+      statuses: ["late"],
+    });
+    expect(result.volunteers).toHaveLength(0);
+    expect(result.displayedDays).toHaveLength(0);
+    expect(result.days).toHaveLength(4);
+  });
+
+  test("multiple values, no hall, and unknown status only match real assignments", () => {
+    const filters = {
+      positions: [1, 2],
+      halls: ["none", 7],
+      statuses: ["yes", "unknown"],
+    } as const;
+    const { volunteers, displayedDays } = getAttendanceView(
+      items,
+      parseAttendanceSearch(filters),
+    );
+    expect(displayedDays.map((day) => day.day_name)).toEqual(["Sat", "Sun"]);
+    expect(volunteers[0].first).toBe(saturday);
+    expect(Array.from(volunteers[0].byDay.values())).toEqual([
+      saturday,
+      sunday,
+    ]);
+    expect(
+      getAttendanceView(items, { statuses: ["unknown"] }).volunteers.map(
+        (v) => v.first,
+      ),
+    ).toEqual([sunday]);
+  });
+
+  test("invalid and empty URL filters do not hide assignments", () => {
+    expect(
+      parseAttendanceSearch({
+        day: -1,
+        positions: ["foo"],
+        halls: [],
+        statuses: ["bad"],
+      }),
+    ).toEqual({});
+    expect(
+      parseAttendanceSearch({
+        day: 3,
+        positions: [2],
+        halls: [7, "none"],
+        statuses: ["confirmed"],
+      }),
+    ).toEqual({
+      day: 3,
+      positions: [2],
+      halls: [7, "none"],
+      statuses: ["confirmed"],
+    });
+  });
+});
+
+describe("attendanceTsv", () => {
+  test("one row per person in display order, four columns per visible day, average of assessments", () => {
+    const assessment = {
+      assessment_id: 1,
+      value: 0.25,
+      author: null,
+      comment: "private",
+    };
+    const rated = {
+      ...saturday,
+      user_telegram: "alice",
+      assessments: [
+        assessment,
+        { ...assessment, assessment_id: 2, value: 0.5 },
+      ],
+    };
+    const { volunteers, displayedDays } = getAttendanceView(
+      [rated, bob, sunday, monday],
+      { statuses: ["yes", "unknown"] },
+    );
+    const text = attendanceTsv(
+      volunteers.reverse(),
+      displayedDays,
+      (key) => key,
+    );
+    expect(text.split("\n").map((row) => row.split("\t"))).toEqual([
+      [
+        "ISU ID",
+        "Name",
+        "Telegram",
+        "Sat · Position",
+        "Sat · Hall",
+        "Sat · Status",
+        "Sat · Assessment",
+        "Sun · Position",
+        "Sun · Hall",
+        "Sun · Status",
+        "Sun · Assessment",
+      ],
+      ["", "Bob", "", "Operator", "", "Yes", "", "", "", "", ""],
+      [
+        "123456",
+        "Alice",
+        "@alice",
+        "Desk",
+        "",
+        "Yes",
+        "0.38",
+        "Operator",
+        "A",
+        "Unknown",
+        "",
+      ],
+    ]);
+  });
+
+  test("protects the tabular structure and escapes spreadsheet formulas", () => {
+    const { volunteers, displayedDays } = getAttendanceView(
+      [
+        makeItem({
+          user_name: "=A1\n\tSmith",
+          position_name: "+1",
+          day_name: "@Day",
+        }),
+      ],
+      {},
+    );
+    const text = attendanceTsv(volunteers, displayedDays, (key) => key);
+    expect(text.split("\n")).toHaveLength(2);
+    expect(text).toContain("'=A1 Smith");
+    expect(text).toContain("'+1");
+    expect(text).toContain("'@Day · Position");
   });
 });

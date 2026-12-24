@@ -87,6 +87,7 @@ async def get_all_attendance(
                 f"{assignment.application_form.user.last_name_en}"
             ),
             user_telegram=assignment.application_form.user.telegram_username,
+            isu_id=assignment.application_form.user.isu_id if user.is_admin else None,
             position_id=assignment.position_id,
             position_name=assignment.position.name,
             hall_id=assignment.hall_id,

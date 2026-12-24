@@ -12,10 +12,13 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AssessmentInAttendance } from "@/client/types.gen";
-import { getAssessmentAuthorLabel } from "@/utils/assessment";
+import {
+  averageAssessment,
+  getAssessmentAuthorLabel,
+} from "@/utils/assessment";
 
 interface AssessmentInputProps {
   userDayId: number;
@@ -47,14 +50,7 @@ export function AssessmentInput({
   const scoreInputRef = useRef<HTMLInputElement | null>(null);
   const commentInputRef = useRef<HTMLInputElement | null>(null);
 
-  const averageScore = useMemo(() => {
-    if (!assessments.length) {
-      return null;
-    }
-    const avg =
-      assessments.reduce((sum, a) => sum + a.value, 0) / assessments.length;
-    return Number(avg.toFixed(2));
-  }, [assessments]);
+  const averageScore = averageAssessment(assessments);
 
   const formatAverage = (score: number) => {
     if (Number.isInteger(score)) {

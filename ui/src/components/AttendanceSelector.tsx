@@ -17,6 +17,7 @@ import {
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { Attendance } from "@/client/types.gen";
+import { ATTENDANCE_OPTIONS, getAttendanceLabel } from "@/utils/attendance";
 
 interface AttendanceSelectorProps {
   value: Attendance;
@@ -40,36 +41,6 @@ export function getAttendanceIcon(attendance: Attendance) {
       return <HelpOutlineIcon color="disabled" fontSize="small" />;
   }
 }
-
-export function getAttendanceLabel(
-  attendance: Attendance,
-  t: (key: string) => string,
-): string {
-  switch (attendance) {
-    case "yes":
-      return t("Yes");
-    case "no":
-      return t("No");
-    case "late":
-      return t("Late");
-    case "sick":
-      return t("Sick");
-    case "confirmed":
-      return t("Confirmed");
-    default:
-      return t("Unknown");
-  }
-}
-
-// Confirmed is set by the volunteer before the day, the others by managers on the day
-const ATTENDANCE_OPTIONS: Attendance[] = [
-  "yes",
-  "no",
-  "late",
-  "sick",
-  "unknown",
-  "confirmed",
-];
 
 export function AttendanceSelector({
   value,

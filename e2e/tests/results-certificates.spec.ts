@@ -150,7 +150,7 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
         await expect(volunteer.getByText(day, { exact: true })).toBeVisible();
       }
 
-      const names = main.getByRole("listitem").getByRole("heading");
+      const names = main.getByRole("listitem").getByRole("heading", { level: 2 });
       const originalOrder = await names.allTextContents();
       await sortBy.click();
       await page.getByRole("option", { name: day1, exact: true }).click();

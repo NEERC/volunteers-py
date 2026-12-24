@@ -1,5 +1,6 @@
 import { ArrowDownward, ArrowUpward } from "@mui/icons-material";
 import {
+  Alert,
   Box,
   ButtonBase,
   IconButton,
@@ -34,15 +35,13 @@ import {
 } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type {
-  Attendance,
-  VolunteersApiV1AttendanceSchemasAttendanceItem as AttendanceItem,
-} from "@/client/types.gen";
+import type { Attendance } from "@/client/types.gen";
 import { AssessmentInput } from "@/components/AssessmentInput";
+import { AttendanceExport } from "@/components/AttendanceExport";
+import { AttendanceFilters } from "@/components/AttendanceFilters";
 import {
   AttendanceSelector,
   getAttendanceIcon,
-  getAttendanceLabel,
 } from "@/components/AttendanceSelector";
 import {
   useAddAssessment,
@@ -51,15 +50,21 @@ import {
   useEditAssessment,
   useSaveAttendance,
 } from "@/data/use-year";
+import {
+  type AttendanceDay,
+  type AttendanceItem,
+  type AttendanceSearch,
+  getAttendanceLabel,
+  getAttendanceSortRank,
+  getAttendanceView,
+  parseAttendanceSearch,
+  type VolunteerAttendance,
+} from "@/utils/attendance";
 import { shouldBeManager } from "@/utils/should-be-logged-in";
 
 export const Route = createFileRoute("/_logged-in/$yearId/attendance")({
   component: RouteComponent,
-  validateSearch: (search: Record<string, unknown>): { day?: number } => {
-    return {
-      day: search.day ? Number(search.day) : undefined,
-    };
-  },
+  validateSearch: parseAttendanceSearch,
   beforeLoad: async ({ context, params }) => {
     await shouldBeManager(context, params.yearId);
     return {
@@ -68,60 +73,7 @@ export const Route = createFileRoute("/_logged-in/$yearId/attendance")({
   },
 });
 
-export interface VolunteerAttendance {
-  user_id: number;
-  user_name: string;
-  user_telegram: string | null;
-  position_id: number;
-  position_name: string;
-  hall_id: number | null;
-  hall_name: string | null;
-  attendanceByDay: Map<number, AttendanceItem>;
-}
-
 const UNSORTED = "unsorted";
-
-const ATTENDANCE_SORT_RANK: Record<Attendance, number> = {
-  yes: 0,
-  confirmed: 1,
-  late: 2,
-  sick: 3,
-  no: 4,
-  unknown: 5,
-};
-
-export function getAttendanceSortRank(
-  attendance: Attendance | undefined,
-): number {
-  return attendance === undefined ? 6 : ATTENDANCE_SORT_RANK[attendance];
-}
-
-export function flattenVolunteers(
-  attendance: AttendanceItem[],
-): VolunteerAttendance[] {
-  const volunteerMap = new Map<string, VolunteerAttendance>();
-
-  for (const item of attendance) {
-    const key = `${item.user_id}-${item.position_id}`;
-    let volunteer = volunteerMap.get(key);
-    if (!volunteer) {
-      volunteer = {
-        user_id: item.user_id,
-        user_name: item.user_name,
-        user_telegram: item.user_telegram,
-        position_id: item.position_id,
-        position_name: item.position_name,
-        hall_id: item.hall_id,
-        hall_name: item.hall_name,
-        attendanceByDay: new Map(),
-      };
-      volunteerMap.set(key, volunteer);
-    }
-    volunteer.attendanceByDay.set(item.day_id, item);
-  }
-
-  return Array.from(volunteerMap.values());
-}
 
 function RouteComponent() {
   const { t } = useTranslation();
@@ -141,54 +93,35 @@ function RouteComponent() {
   const editAssessmentMutation = useEditAssessment();
   const deleteAssessmentMutation = useDeleteAssessment();
 
-  const canEditAttendance = !!user;
-
-  // Get unique days from attendance data
-  const days = useMemo(() => {
-    if (!attendanceData?.attendance) return [];
-    const dayMap = new Map<number, { day_id: number; day_name: string }>();
-    for (const item of attendanceData.attendance) {
-      if (!dayMap.has(item.day_id)) {
-        dayMap.set(item.day_id, {
-          day_id: item.day_id,
-          day_name: item.day_name,
-        });
-      }
-    }
-    return Array.from(dayMap.values()).sort((a, b) => a.day_id - b.day_id);
-  }, [attendanceData]);
-
-  // Flatten attendance data into one row per volunteer+position
-  const volunteers = useMemo(
-    () => flattenVolunteers(attendanceData?.attendance ?? []),
-    [attendanceData],
+  const isAdmin = user?.is_admin === true;
+  const items = attendanceData?.attendance;
+  const { days, displayedDays, volunteers } = useMemo(
+    () => getAttendanceView(items ?? [], search),
+    [items, search],
   );
-
-  const selectedDayId = days.find((day) => day.day_id === search.day)?.day_id;
-
-  // Filter days based on selected day
-  const displayedDays = useMemo(() => {
-    if (selectedDayId) {
-      return days.filter((d) => d.day_id === selectedDayId);
-    }
-    return days;
-  }, [days, selectedDayId]);
+  const selectedDayId = search.day;
 
   const columns = useMemo<ColumnDef<VolunteerAttendance>[]>(
     () => [
-      { accessorKey: "position_name", header: t("Position") },
+      {
+        id: "user_name",
+        accessorFn: (v) => v.first.user_name,
+        header: t("Name"),
+      },
+      {
+        id: "position_name",
+        accessorFn: (v) => v.first.position_name,
+        header: t("Position"),
+      },
       {
         id: "hall_name",
-        accessorFn: (volunteer) => volunteer.hall_name ?? "",
+        accessorFn: (volunteer) => volunteer.first.hall_name ?? "",
         header: t("Hall"),
       },
-      { accessorKey: "user_name", header: t("Name") },
       ...displayedDays.map((day) => ({
         id: `day-${day.day_id}`,
         accessorFn: (volunteer: VolunteerAttendance) =>
-          getAttendanceSortRank(
-            volunteer.attendanceByDay.get(day.day_id)?.attendance,
-          ),
+          getAttendanceSortRank(volunteer.byDay.get(day.day_id)?.attendance),
         header: day.day_name,
       })),
     ],
@@ -199,18 +132,13 @@ function RouteComponent() {
 
   const visibleSorting = useMemo(
     () =>
-      sorting.filter(({ id }) =>
-        columns.some(
-          (column) =>
-            id === column.id ||
-            ("accessorKey" in column && id === column.accessorKey),
-        ),
-      ),
+      sorting.filter(({ id }) => columns.some((column) => id === column.id)),
     [columns, sorting],
   );
 
   const table = useReactTable({
     data: volunteers,
+    getRowId: (volunteer) => String(volunteer.first.user_id),
     columns,
     state: { sorting: visibleSorting },
     onSortingChange: (updater) =>
@@ -221,13 +149,15 @@ function RouteComponent() {
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const changeDay = (newDayId: number | "all") => {
+  const changeFilters = (next: AttendanceSearch) => {
     navigate({
       to: "/$yearId/attendance",
       params: { yearId },
-      search: newDayId === "all" ? {} : { day: newDayId },
+      search: next,
     });
   };
+  const changeDay = (day: number | "all") =>
+    changeFilters({ ...search, day: day === "all" ? undefined : day });
 
   const handleAttendanceChange = async (
     userDayId: number,
@@ -275,6 +205,9 @@ function RouteComponent() {
     );
   }
 
+  if (!attendanceData)
+    return <Alert severity="error">{t("Failed to load data")}</Alert>;
+
   const headers = table.getFlatHeaders();
   const activeSort = visibleSorting[0];
   const sortDirectionLabel = activeSort?.desc
@@ -287,22 +220,37 @@ function RouteComponent() {
       isMobile={isMobile}
     />
   );
-  const rows = table
-    .getRowModel()
-    .rows.map((row) => (
-      <VolunteerRow
-        key={row.id}
-        volunteer={row.original}
-        days={displayedDays}
-        isMobile={isMobile}
-        canEditAttendance={canEditAttendance}
-        onAttendanceChange={handleAttendanceChange}
-        onAddAssessment={handleAddAssessment}
-        onEditAssessment={handleEditAssessment}
-        onDeleteAssessment={handleDeleteAssessment}
-        selectedAttendance={selectedAttendance}
-      />
-    ));
+  const sortedVolunteers = table.getRowModel().rows.map((row) => row.original);
+  const filters = (
+    <AttendanceFilters
+      search={search}
+      items={items ?? []}
+      isMobile={isMobile}
+      onChange={changeFilters}
+    />
+  );
+  const exportActions = isAdmin && (
+    <AttendanceExport
+      yearId={yearId}
+      volunteers={sortedVolunteers}
+      days={displayedDays}
+    />
+  );
+  const rows = sortedVolunteers.map((volunteer) => (
+    <VolunteerRow
+      key={volunteer.first.user_id}
+      volunteer={volunteer}
+      days={displayedDays}
+      isMobile={isMobile}
+      showDayNames={selectedDayId === undefined}
+      canEditAssessment={isAdmin}
+      onAttendanceChange={handleAttendanceChange}
+      onAddAssessment={handleAddAssessment}
+      onEditAssessment={handleEditAssessment}
+      onDeleteAssessment={handleDeleteAssessment}
+      selectedAttendance={selectedAttendance}
+    />
+  ));
 
   return (
     <Box
@@ -353,6 +301,17 @@ function RouteComponent() {
               ))}
             </TextField>
             {attendanceSelector}
+            <Box
+              sx={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                gap: 1,
+                alignItems: "center",
+              }}
+            >
+              {filters}
+              {exportActions}
+            </Box>
             <Box sx={{ gridColumn: "1 / -1", display: "flex", gap: 0.5 }}>
               <TextField
                 select
@@ -400,12 +359,22 @@ function RouteComponent() {
           </Box>
         ) : (
           <>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 1 }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 1.5,
+                flexWrap: "wrap",
+                mb: 1.5,
+              }}
+            >
               <Typography variant="body2" fontWeight="medium">
-                {t("Select Attendance")}:
+                {t("Mark attendance")}
               </Typography>
               {attendanceSelector}
+              {exportActions}
             </Box>
+            {filters}
             <Tabs
               value={selectedDayId ?? "all"}
               onChange={(_, value) => changeDay(value as number | "all")}
@@ -424,7 +393,11 @@ function RouteComponent() {
       <Box
         sx={{ flex: 1, minHeight: 0, overflow: "auto", p: { xs: 1.5, lg: 2 } }}
       >
-        {isMobile ? (
+        {!rows.length ? (
+          <Typography color="text.secondary" textAlign="center" sx={{ py: 4 }}>
+            {t("No volunteers match the filters")}
+          </Typography>
+        ) : isMobile ? (
           <Box
             component="ul"
             role="list"
@@ -433,7 +406,7 @@ function RouteComponent() {
             {rows}
           </Box>
         ) : (
-          <TableContainer component={Paper}>
+          <TableContainer component={Paper} sx={{ maxHeight: "100%" }}>
             <Table stickyHeader size="small">
               <TableHead>
                 {table.getHeaderGroups().map((headerGroup) => (
@@ -441,6 +414,11 @@ function RouteComponent() {
                     {headerGroup.headers.map((header) => (
                       <TableCell
                         key={header.id}
+                        align={
+                          header.column.id.startsWith("day-")
+                            ? "center"
+                            : "left"
+                        }
                         onClick={header.column.getToggleSortingHandler()}
                         sx={{
                           cursor: header.column.getCanSort()
@@ -463,7 +441,7 @@ function RouteComponent() {
                   </TableRow>
                 ))}
               </TableHead>
-              <TableBody>{rows}</TableBody>
+              {rows}
             </Table>
           </TableContainer>
         )}
@@ -474,9 +452,10 @@ function RouteComponent() {
 
 interface VolunteerRowProps {
   volunteer: VolunteerAttendance;
-  days: Array<{ day_id: number; day_name: string }>;
+  days: AttendanceDay[];
   isMobile: boolean;
-  canEditAttendance: boolean;
+  showDayNames: boolean;
+  canEditAssessment: boolean;
   onAttendanceChange: (
     userDayId: number,
     attendance: Attendance,
@@ -499,7 +478,8 @@ function VolunteerRow({
   volunteer,
   days,
   isMobile,
-  canEditAttendance,
+  showDayNames,
+  canEditAssessment,
   onAttendanceChange,
   onAddAssessment,
   onEditAssessment,
@@ -508,133 +488,135 @@ function VolunteerRow({
 }: VolunteerRowProps) {
   const { t } = useTranslation();
 
-  const dayCells = days.map((day) => {
-    const item = volunteer.attendanceByDay.get(day.day_id);
-    const content = item ? (
-      <Box
+  const { first, roles } = volunteer;
+  const renderAssignment = (item: AttendanceItem) => (
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: { xs: "row", lg: "column" },
+        alignItems: "center",
+        gap: 0.5,
+        minWidth: 0,
+      }}
+    >
+      <ButtonBase
         sx={{
-          display: "flex",
-          flexDirection: { xs: "row", lg: "column" },
-          alignItems: "center",
           gap: 0.5,
-          minWidth: 0,
+          px: 0.5,
+          borderRadius: 1,
+          minHeight: { xs: 44, lg: 0 },
+          textAlign: "start",
+          "&:hover, &.Mui-focusVisible": { backgroundColor: "action.hover" },
         }}
+        onClick={() => onAttendanceChange(item.user_day_id, selectedAttendance)}
       >
-        <ButtonBase
-          component={canEditAttendance ? "button" : "span"}
-          disabled={!canEditAttendance}
-          sx={{
-            gap: 0.5,
-            px: 0.5,
-            borderRadius: 1,
-            minHeight: { xs: 44, lg: 0 },
-            textAlign: "start",
-            "&:hover, &.Mui-focusVisible": { backgroundColor: "action.hover" },
-          }}
-          onClick={() =>
-            onAttendanceChange(item.user_day_id, selectedAttendance)
-          }
-        >
-          {getAttendanceIcon(item.attendance)}
-          <Typography component="span" variant="body2">
-            {getAttendanceLabel(item.attendance, t)}
-          </Typography>
-        </ButtonBase>
-        <AssessmentInput
-          userDayId={item.user_day_id}
-          assessments={item.assessments}
-          canEdit={canEditAttendance}
-          onAdd={onAddAssessment}
-          onEdit={onEditAssessment}
-          onDelete={onDeleteAssessment}
-        />
-      </Box>
-    ) : (
-      <Typography variant="body2" color="text.secondary">
-        -
-      </Typography>
-    );
-
-    if (isMobile) {
-      return (
-        <Box
-          key={day.day_id}
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
-            columnGap: 1,
-            minHeight: 44,
-            px: 1.5,
-            borderTop: 1,
-            borderColor: "divider",
-          }}
-        >
-          {days.length > 1 && (
-            <Typography
-              variant="body2"
-              fontWeight="medium"
-              sx={{ minWidth: 0 }}
-            >
-              {day.day_name}
-            </Typography>
-          )}
-          {content}
-        </Box>
-      );
-    }
-
-    return (
-      <TableCell key={day.day_id} align="center" sx={{ py: 0.5 }}>
-        {content}
-      </TableCell>
-    );
-  });
-
-  const telegram = volunteer.user_telegram && (
-    <Typography variant="caption" color="text.secondary">
-      @{volunteer.user_telegram}
-    </Typography>
+        {getAttendanceIcon(item.attendance)}
+        <Typography component="span" variant="body2">
+          {getAttendanceLabel(item.attendance, t)}
+        </Typography>
+      </ButtonBase>
+      <AssessmentInput
+        userDayId={item.user_day_id}
+        assessments={item.assessments}
+        canEdit={canEditAssessment}
+        onAdd={onAddAssessment}
+        onEdit={onEditAssessment}
+        onDelete={onDeleteAssessment}
+      />
+    </Box>
   );
 
-  if (isMobile) {
+  const name = (
+    <>
+      <Typography
+        variant="subtitle2"
+        component={isMobile ? "h2" : "span"}
+        display="block"
+      >
+        {first.user_name}
+      </Typography>
+      {first.user_telegram && (
+        <Typography variant="caption" color="text.secondary">
+          @{first.user_telegram}
+        </Typography>
+      )}
+    </>
+  );
+
+  if (isMobile)
     return (
       <Paper
         component="li"
         variant="outlined"
         sx={{ minWidth: 0, overflowWrap: "anywhere" }}
       >
-        <Box sx={{ px: 1.5, py: 1 }}>
-          <Typography variant="subtitle2" component="h2">
-            {volunteer.user_name}
-          </Typography>
-          {telegram}
-          <Typography variant="body2" color="text.secondary">
-            {volunteer.position_name}
-            {volunteer.hall_name && <> · {volunteer.hall_name}</>}
-          </Typography>
-        </Box>
-        {dayCells}
+        <Box sx={{ px: 1.5, py: 1 }}>{name}</Box>
+        {Array.from(roles, ([key, role]) => (
+          <Box component="section" key={key}>
+            <Typography
+              component="h3"
+              variant="body2"
+              sx={{
+                px: 1.5,
+                py: 0.75,
+                bgcolor: "action.hover",
+                fontWeight: 500,
+              }}
+            >
+              {role.position_name}
+              {role.hall_name && <> · {role.hall_name}</>}
+            </Typography>
+            {Array.from(role.byDay.values(), (item) => (
+              <Box
+                key={item.user_day_id}
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  columnGap: 1,
+                  minHeight: 44,
+                  px: 1.5,
+                  "& + &": { borderTop: 1, borderColor: "divider" },
+                }}
+              >
+                {showDayNames && (
+                  <Typography variant="body2">{item.day_name}</Typography>
+                )}
+                {renderAssignment(item)}
+              </Box>
+            ))}
+          </Box>
+        ))}
       </Paper>
     );
-  }
 
   return (
-    <TableRow>
-      <TableCell sx={{ py: 0.5 }}>
-        <Typography variant="body2" fontWeight="medium">
-          {volunteer.position_name}
-        </Typography>
-      </TableCell>
-      <TableCell sx={{ py: 0.5 }}>
-        <Typography variant="body2">{volunteer.hall_name || "-"}</Typography>
-      </TableCell>
-      <TableCell sx={{ py: 0.5 }}>
-        <Typography variant="body2">{volunteer.user_name}</Typography>
-        {telegram}
-      </TableCell>
-      {dayCells}
-    </TableRow>
+    <TableBody sx={{ "&:hover": { backgroundColor: "action.hover" } }}>
+      {Array.from(roles, ([key, role], index) => (
+        <TableRow key={key}>
+          {index === 0 && (
+            <TableCell
+              component="th"
+              scope="rowgroup"
+              rowSpan={roles.size}
+              sx={{ py: 0.5 }}
+            >
+              {name}
+            </TableCell>
+          )}
+          <TableCell sx={{ py: 0.5 }}>{role.position_name}</TableCell>
+          <TableCell sx={{ py: 0.5 }}>{role.hall_name ?? "—"}</TableCell>
+          {days.map((day) => {
+            const item = role.byDay.get(day.day_id);
+            return (
+              <TableCell key={day.day_id} align="center" sx={{ py: 0.5 }}>
+                {item && renderAssignment(item)}
+              </TableCell>
+            );
+          })}
+        </TableRow>
+      ))}
+    </TableBody>
   );
 }

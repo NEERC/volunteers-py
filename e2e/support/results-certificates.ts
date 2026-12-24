@@ -46,14 +46,14 @@ export function unzipText(zip: Buffer): Map<string, string> {
   return files;
 }
 
-/** Attendance page: the table row of a volunteer (by a unique part of the name). */
+/** Attendance page: the group of rows for a volunteer (by a unique part of the name). */
 export function attendanceRow(page: Page, name: string): Locator {
-  return page.getByRole("row").filter({ hasText: name });
+  return page.getByRole("rowgroup").filter({ hasText: name });
 }
 
 /**
  * Attendance page in the "All Days" view: the cell of the day column.
- * Columns are Position, Hall, Name, then the days in the order of the header.
+ * The name is a row header spanning all roles. Only the matching role has a button.
  */
 export async function dayCell(
   page: Page,
@@ -72,7 +72,9 @@ export async function dayCell(
   if (index < 0) {
     throw new Error(`No column "${dayName}" among ${headers.join(", ")}`);
   }
-  return row.getByRole("cell").nth(index);
+  return row
+    .locator(`td:nth-of-type(${index})`)
+    .filter({ has: page.getByRole("button") });
 }
 
 /**
