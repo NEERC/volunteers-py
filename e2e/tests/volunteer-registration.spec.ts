@@ -218,12 +218,17 @@ test("admin can mark a registration as withdrawn and restore it", async ({
   await page.getByRole("option", { name: "Withdrawal", exact: true }).click();
   await expect(card.getByText("Withdrawal", { exact: true })).toBeVisible();
 
+  const desktopViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 667, height: 320 });
   await page.goto(`/${yearId}/contacts`);
   await page.getByRole("button", { name: "Show filters" }).click();
   await page.getByRole("combobox", { name: "Status", exact: true }).click();
   await page.getByRole("option", { name: "Withdrawal", exact: true }).click();
   await expect(page.getByText("Status: Withdrawal", { exact: true })).toBeVisible();
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  const contact = page.getByText(name, { exact: true });
+  await contact.scrollIntoViewIfNeeded();
+  await expect(contact).toBeInViewport();
+  await page.setViewportSize(desktopViewport);
   const otherUser = users.vol2;
   await expect(
     page.getByText(`${otherUser.firstNameEn} ${otherUser.lastNameEn}`, { exact: true }),

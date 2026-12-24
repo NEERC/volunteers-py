@@ -440,7 +440,7 @@ function RouteComponent() {
     <Container
       maxWidth="sm"
       sx={{
-        minHeight: "100vh",
+        minHeight: "100%",
         display: "flex",
         justifyContent: "center",
         alignItems: "stretch",

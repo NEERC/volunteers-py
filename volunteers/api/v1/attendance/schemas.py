@@ -23,6 +23,7 @@ class AttendanceItem(BaseModel):
     user_id: int
     user_name: str
     user_telegram: str | None
+    isu_id: int | None
     position_id: int
     position_name: str
     hall_id: int | None

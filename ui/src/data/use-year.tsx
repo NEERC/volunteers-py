@@ -170,7 +170,12 @@ export const useConfirmAssignment = (
 
 // Attendance query options
 export const attendanceQueryOptions = (yearId: string | number) => ({
-  queryKey: queryKeys.year.attendance(yearId),
+  // Assignments depend on the viewer, and only admins receive ISU IDs.
+  queryKey: [
+    ...queryKeys.year.attendance(yearId),
+    authStore.user?.user_id,
+    authStore.user?.is_admin,
+  ],
   queryFn: async () => {
     const response = await getAllAttendanceApiV1AttendanceYearIdAllGet({
       path: { year_id: Number(yearId) },

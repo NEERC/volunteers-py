@@ -154,7 +154,7 @@ export function AvailableVolunteersDrawer({
           : {
               right: 0,
               top: 0,
-              height: "100vh",
+              bottom: 0,
               width: shouldShowDrawer ? "500px" : "50px",
             }),
         // Mobile: bottom drawer
@@ -163,8 +163,7 @@ export function AvailableVolunteersDrawer({
               bottom: 0,
               left: 0,
               right: 0,
-              height: shouldShowDrawer ? "60vh" : "60px",
-              width: "100vw",
+              height: shouldShowDrawer ? "60dvh" : "60px",
             }
           : {}),
         backgroundColor: isOver
@@ -295,13 +294,14 @@ export function AvailableVolunteersDrawer({
           ...(isMobile
             ? {
                 width: "100%",
-                height: "calc(60vh - 60px - 2px)",
+                height: "calc(100% - 60px)",
                 pb: 8,
               }
             : {}),
           boxSizing: "border-box",
           p: 2,
           overflowY: "auto",
+          overscrollBehaviorY: "contain",
           overflowX: "hidden",
           // opacity: shouldShowDrawer ? 1 : 0,
           // transition: "opacity 0.2s ease-in-out",

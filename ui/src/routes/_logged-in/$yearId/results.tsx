@@ -99,7 +99,7 @@ function RouteComponent() {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        flexShrink: 0,
         display: "flex",
         flexDirection: "column",
         p: 2,
@@ -381,7 +381,7 @@ function RouteComponent() {
           sx={{
             p: 2,
             maxWidth: 500,
-            maxHeight: 400,
+            maxHeight: { lg: 400 },
             overflow: "auto",
           }}
         >
@@ -446,7 +446,7 @@ function RouteComponent() {
           sx={{
             p: 2,
             maxWidth: 500,
-            maxHeight: 400,
+            maxHeight: { lg: 400 },
             overflow: "auto",
           }}
         >

@@ -1,19 +1,22 @@
 import { readFile } from "node:fs/promises";
 import {
   attendanceRow,
+  copyAttendance,
   dayCell,
   markAttendance,
+  selectAttendanceFilter,
   unzipText,
 } from "../support/results-certificates";
 import { expect, test } from "../support/fixtures";
 import { RUN_TAG, users, VOLUNTEERS } from "../support/users";
 
-// From attendance to diplomas: the admin marks attendance and an assessment,
-// checks the results, generates certificates and exports the year.
+// The admin and hall manager mark attendance. The admin then assesses a volunteer,
+// exports attendance, checks the results, generates certificates and exports the year.
 test("attendance -> assessment -> results -> certificates -> export", async ({
   adminPage: page,
   adminApi,
   apiAs,
+  pageAs,
 }, testInfo) => {
   test.setTimeout(120_000);
 
@@ -22,20 +25,34 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
   const yearId = await adminApi.createYear(yearName);
   await adminApi.editYear(yearId, { open_for_registration: true });
 
+  const usherName = `Hall usher ${RUN_TAG}`;
+  const deskName = `Info desk ${RUN_TAG}`;
+  const hallName = `Main hall ${RUN_TAG}`;
   const hallPosition = await adminApi.createPosition({
     year_id: yearId,
-    name: `Hall usher ${RUN_TAG}`,
+    name: usherName,
     has_halls: true,
   });
   const deskPosition = await adminApi.createPosition({
     year_id: yearId,
-    name: `Info desk ${RUN_TAG}`,
+    name: deskName,
+  });
+  const managerPosition = await adminApi.createPosition({
+    year_id: yearId,
+    name: `Hall manager ${RUN_TAG}`,
+    has_halls: true,
+    is_manager: true,
   });
   const hallId = await adminApi.createHall({
     year_id: yearId,
-    name: `Main hall ${RUN_TAG}`,
+    name: hallName,
   });
 
+  const partyHallName = `Party hall ${RUN_TAG}`;
+  const partyHallId = await adminApi.createHall({
+    year_id: yearId,
+    name: partyHallName,
+  });
   const days = [
     { name: `Day 1 ${RUN_TAG}`, mandatory: true },
     { name: `Day 2 ${RUN_TAG}`, mandatory: true },
@@ -54,11 +71,21 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
   }
   const [day1, day2, party] = days.map((d) => d.name);
 
+  const [first, second, last] = dayIds;
+  const desk = { position_id: deskPosition, hall_id: null };
   const placement = {
-    vol1: { position_id: hallPosition, hall_id: hallId },
-    vol2: { position_id: deskPosition, hall_id: null },
-    vol3: { position_id: deskPosition, hall_id: null },
-  } as const;
+    // Create the desk assignment first to check that day order determines the first role.
+    vol1: [
+      { day_id: second, ...desk },
+      { day_id: first, position_id: hallPosition, hall_id: hallId },
+      { day_id: last, position_id: hallPosition, hall_id: partyHallId },
+    ],
+    vol2: [
+      { day_id: first, position_id: managerPosition, hall_id: hallId },
+      { day_id: second, ...desk },
+    ],
+    vol3: dayIds.map((day_id) => ({ day_id, ...desk })),
+  };
   type Vol = keyof typeof placement;
   const names = {} as Record<Vol, { first: string; last: string }>;
   for (const key of VOLUNTEERS as Vol[]) {
@@ -70,16 +97,12 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
     expect(me.last_name_en).toBe(users[key].lastNameEn);
 
     await api.apply(yearId, {
-      desired_positions_ids: [placement[key].position_id],
+      desired_positions_ids: [deskPosition],
       itmo_group: "M3100",
     });
     const formId = await adminApi.formIdOf(yearId, me.user_id);
-    for (const dayId of dayIds) {
-      await adminApi.assign({
-        application_form_id: formId,
-        day_id: dayId,
-        ...placement[key],
-      });
+    for (const assignment of placement[key]) {
+      await adminApi.assign({ application_form_id: formId, ...assignment });
     }
   }
 
@@ -87,11 +110,17 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
   const nameOf = (key: Vol) => `${names[key].first} ${names[key].last}`;
   const [alice, boris, vera] = [nameOf("vol1"), nameOf("vol2"), nameOf("vol3")];
 
+  // --- 1. Attendance through the UI ---
+  const attendancePath = `/${yearId}/attendance`;
+  const group = attendanceRow(page, alice);
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+
   await test.step("admin marks attendance on a narrow screen", async () => {
     const desktopViewport = page.viewportSize()!;
+    const session = await page.context().newCDPSession(page);
     await page.setViewportSize({ width: 320, height: 740 });
     try {
-      await page.goto(`/${yearId}/attendance?day=${dayIds[0]}`);
+      await page.goto(`${attendancePath}?day=${first}`);
       const main = page.getByRole("main");
       const sortBy = main.getByRole("combobox", { name: /^Sort by/ });
       const sortLabel = main.locator("label").filter({ hasText: /^Sort by$/ });
@@ -110,8 +139,8 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
       await expect(daySelect).toHaveText(day1);
 
       const volunteer = main.getByRole("listitem").filter({ hasText: alice });
-      await expect(volunteer.getByText(`Hall usher ${RUN_TAG}`)).toBeVisible();
-      await expect(volunteer.getByText(`Main hall ${RUN_TAG}`)).toBeVisible();
+      await expect(volunteer.getByText(usherName)).toBeVisible();
+      await expect(volunteer.getByText(hallName)).toBeVisible();
 
       const status = volunteer.getByRole("button", {
         name: "Unknown",
@@ -138,7 +167,9 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
       const dialog = page.getByRole("dialog", { name: "Add Assessment" });
       await dialog.getByLabel("Comment").fill("Mobile assessment");
       await page.setViewportSize({ width: 932, height: 430 });
-      await expect(dialog.getByLabel("Comment")).toHaveValue("Mobile assessment");
+      await expect(dialog.getByLabel("Comment")).toHaveValue(
+        "Mobile assessment",
+      );
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await page.setViewportSize({ width: 320, height: 740 });
       await expect(dialog).toBeHidden();
@@ -150,7 +181,24 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
         await expect(volunteer.getByText(day, { exact: true })).toBeVisible();
       }
 
-      const names = main.getByRole("listitem").getByRole("heading");
+      // With browser controls visible, only the volunteer list should scroll.
+      await session.send("Emulation.setSmallViewportHeightDifferenceOverride", {
+        difference: 76,
+      });
+      const lastAction = main.getByRole("list").getByRole("button").last();
+      await lastAction.scrollIntoViewIfNeeded();
+      await expect(lastAction).toBeInViewport({ ratio: 1 });
+      await expect(daySelect).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return root.scrollHeight - root.clientHeight;
+        }),
+      ).toBe(0);
+
+      const names = main
+        .getByRole("listitem")
+        .getByRole("heading", { level: 2 });
       const originalOrder = await names.allTextContents();
       await sortBy.click();
       await page.getByRole("option", { name: day1, exact: true }).click();
@@ -164,30 +212,71 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
 
       await daySelect.click();
       await page.getByRole("option", { name: day2, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`day=${dayIds[1]}$`));
+      await expect(page).toHaveURL(new RegExp(`day=${second}$`));
       await expect(sortBy).toHaveText("Unsorted");
       await expect(names).toHaveText(originalOrder);
+
+      await daySelect.click();
+      await page.getByRole("option", { name: "All Days", exact: true }).click();
+      const roles = volunteer.getByRole("heading", { level: 3 });
+      await expect(roles).toHaveCount(3);
+      await main.getByRole("button", { name: "Filters" }).click();
+      await selectAttendanceFilter(page, "Filter by hall", "No Hall");
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Close" })
+        .click();
+      await expect(
+        main.getByRole("button", { name: "Filters (1)" }),
+      ).toBeVisible();
+      await expect(roles).toHaveText(deskName);
+      await expect(volunteer.getByText(day2)).toBeVisible();
+      await expect(volunteer.getByText(day1)).toHaveCount(0);
     } finally {
+      await session.detach();
       await page.setViewportSize(desktopViewport);
     }
   });
 
-  // --- 1. Attendance through the UI ---
-  const plan: [string, string, "Yes" | "Late" | "No"][] = [
-    [alice, day1, "Yes"],
+  await test.step("the hall manager marks attendance without access to exports or ISU", async () => {
+    const manager = await pageAs("vol2");
+    const response = manager.waitForResponse((r) =>
+      r.url().endsWith(`/attendance/${yearId}/all`),
+    );
+    await manager.goto(attendancePath);
+    const { attendance } = await (await response).json();
+    expect(attendance).toHaveLength(2);
+    for (const item of attendance) expect(item.isu_id).toBeNull();
+    await expect(
+      attendanceRow(manager, alice).getByRole("button", { name: "Late" }),
+    ).toBeVisible();
+    await expect(
+      manager.getByRole("button", {
+        name: /Copy data|Download data|Add assessment/,
+      }),
+    ).toHaveCount(0);
+    await markAttendance(manager, boris, day1, "Late");
+  });
+
+  const plan: [string, string, "Yes" | "No"][] = [
     [alice, day2, "Yes"],
     [alice, party, "Yes"],
-    [boris, day1, "Late"],
     [vera, day1, "No"],
     [vera, day2, "No"],
     [vera, party, "No"],
   ];
 
   await test.step("admin marks attendance", async () => {
-    await page.goto(`/${yearId}/attendance`);
-    for (const name of [alice, boris, vera]) {
-      await expect(attendanceRow(page, name)).toBeVisible();
-    }
+    await page.goto(attendancePath);
+    await expect(group.getByRole("rowheader")).toHaveCount(1);
+    await expect(group.getByRole("row")).toHaveCount(3);
+    await expect(group.getByRole("row").first()).toContainText(hallName);
+    await expect(await dayCell(page, group, day2)).toContainText("Unknown");
+    await tab(party).click();
+    await expect(group.getByRole("row")).toHaveCount(1);
+    await expect(group).toContainText(partyHallName);
+    await expect(attendanceRow(page, boris)).toHaveCount(0);
+    await tab("All Days").click();
     for (const [name, day, label] of plan) {
       await markAttendance(page, name, day, label);
     }
@@ -195,7 +284,11 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
 
   await test.step("attendance persists after reload", async () => {
     await page.reload();
-    await expect(attendanceRow(page, alice)).toBeVisible();
+    for (const name of [alice, boris]) {
+      await expect(
+        await dayCell(page, attendanceRow(page, name), day1),
+      ).toContainText("Late");
+    }
     for (const [name, day, label] of plan) {
       const cell = await dayCell(page, attendanceRow(page, name), day);
       await expect(cell.getByText(label, { exact: true })).toBeVisible();
@@ -208,7 +301,7 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
   // --- 2. Assessment through the UI ---
   const comment = `Great job at the hall ${RUN_TAG}`;
   await test.step("admin adds an assessment", async () => {
-    const cell = await dayCell(page, attendanceRow(page, alice), day1);
+    const cell = await dayCell(page, group, day1);
     await cell.getByRole("button", { name: "Add assessment" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Add Assessment" });
@@ -221,8 +314,67 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
     // The cell now shows the score; the comment is the tooltip of it
     await expect(cell.getByLabel(comment)).toContainText("0.5");
     await page.reload();
-    const reloaded = await dayCell(page, attendanceRow(page, alice), day1);
+    const reloaded = await dayCell(page, group, day1);
     await expect(reloaded.getByLabel(comment)).toContainText("0.5");
+  });
+
+  await test.step("the attendance export follows the sorted volunteer groups", async () => {
+    await page.getByRole("columnheader", { name: "Position" }).click();
+    const order = [boris, alice, vera];
+    await expect(page.getByRole("rowheader")).toContainText(order);
+    await expect(group.getByRole("row")).toHaveCount(3);
+    const copied = await copyAttendance(page);
+    const rows = copied
+      .split("\n")
+      .slice(1)
+      .map((row) => row.split("\t"));
+    expect(rows.map((row) => row[1])).toEqual(order);
+    expect([rows[1][3], rows[1][7], rows[1][11]]).toEqual([
+      usherName,
+      deskName,
+      usherName,
+    ]);
+  });
+
+  await test.step("export a filtered assessment and correct the attendance", async () => {
+    await selectAttendanceFilter(page, "Filter by position", usherName);
+    await selectAttendanceFilter(page, "Filter by hall", hallName);
+    await selectAttendanceFilter(page, "Filter by status", "Late");
+    const empty = page.getByText("No volunteers match the filters");
+    await tab(day2).click();
+    await expect(empty).toBeVisible();
+    await tab("All Days").click();
+    await page.reload();
+    await expect(group.getByRole("row")).toHaveCount(1);
+    await expect(group).toContainText(hallName);
+    for (const name of [day2, party]) {
+      await expect(page.getByRole("columnheader", { name })).toHaveCount(0);
+    }
+    const copied = await copyAttendance(page);
+    const downloadButton = page.getByRole("button", { name: "Download data" });
+    const downloadPromise = page.waitForEvent("download");
+    await downloadButton.click();
+    const download = await downloadPromise;
+    expect(await readFile(await download.path(), "utf8")).toBe(copied);
+    expect(copied.split("\n").slice(1)).toEqual([
+      [
+        users.vol1.isuId,
+        alice,
+        `@${users.vol1.username.replaceAll("-", "_")}`,
+        usherName,
+        hallName,
+        "Late",
+        "0.5",
+      ].join("\t"),
+    ]);
+
+    // Mark Alice present. Her assignment leaves the active Late filter.
+    await group.getByRole("button", { name: "Late" }).click();
+    await expect(empty).toBeVisible();
+    await expect(downloadButton).toBeDisabled();
+    await page.getByRole("button", { name: "Reset filters" }).click();
+    await expect(group.getByRole("row")).toHaveCount(3);
+    await expect(await dayCell(page, group, day1)).toContainText("Yes");
   });
 
   // --- 3. Results page ---
@@ -243,9 +395,7 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
     await expect(resultRow("vol3")).toHaveCount(0);
 
     // The assessment added above is listed for Alice
-    const aliceRow = page
-      .getByRole("row")
-      .filter({ hasText: names.vol1.last });
+    const aliceRow = page.getByRole("row").filter({ hasText: names.vol1.last });
     await expect(aliceRow.getByText("(1 assessments)")).toBeVisible();
     await aliceRow.getByRole("cell").nth(5).getByRole("button").click();
     const popover = page.getByRole("presentation").filter({ hasText: comment });
@@ -270,9 +420,7 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
       await expect(certificate).toHaveCount(1);
       await expect(certificate).toContainText(names[key].first);
     }
-    await expect(
-      holders.filter({ hasText: names.vol3.last }),
-    ).toHaveCount(0);
+    await expect(holders.filter({ hasText: names.vol3.last })).toHaveCount(0);
     await expect(popup.locator(".certificate-year").first()).toHaveText(
       yearName,
     );

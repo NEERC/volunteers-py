@@ -830,6 +830,7 @@ export type VolunteersApiV1AttendanceSchemasAttendanceItem = {
     user_id: number;
     user_name: string;
     user_telegram: string | null;
+    isu_id: number | null;
     position_id: number;
     position_name: string;
     hall_id: number | null;
