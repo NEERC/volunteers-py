@@ -436,7 +436,7 @@ export default observer(function MainLayout({
   );
 
   return (
-    <Box sx={{ display: "flex", width: "100%", overflow: "hidden" }}>
+    <Box sx={{ display: "flex", height: "100%", overflow: "hidden" }}>
       <AppBar
         position="fixed"
         sx={{
@@ -515,7 +515,6 @@ export default observer(function MainLayout({
           display: "flex",
           flexDirection: "column",
           width: { lg: `calc(100% - ${drawerWidth}px)` },
-          height: "100vh",
           overflow: "auto",
         }}
       >

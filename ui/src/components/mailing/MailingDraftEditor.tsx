@@ -481,7 +481,7 @@ export function MailingDraftEditor({ mailing }: { mailing: MailingResponse }) {
             onChange={(e) => setSearch(e.target.value)}
             sx={{ mb: 1, width: { xs: "100%", sm: 300 } }}
           />
-          <TableContainer sx={{ maxHeight: 400 }}>
+          <TableContainer sx={{ maxHeight: { lg: 400 } }}>
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>

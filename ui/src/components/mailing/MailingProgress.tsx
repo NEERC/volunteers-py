@@ -249,7 +249,7 @@ export function MailingProgress({ mailing }: { mailing: MailingResponse }) {
 
           {!loaded && <CircularProgress size={24} />}
           {loaded && (
-            <TableContainer sx={{ maxHeight: 600 }}>
+            <TableContainer sx={{ maxHeight: { lg: 600 } }}>
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>

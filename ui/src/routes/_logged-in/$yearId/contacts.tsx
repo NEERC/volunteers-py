@@ -23,6 +23,8 @@ import {
   Snackbar,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { createFileRoute } from "@tanstack/react-router";
 import {
@@ -397,13 +399,27 @@ function RouteComponent() {
       });
   }, [table]);
 
-  // Virtual scrolling setup
+  // On small screens, the filters scroll with the rows so they can't squeeze
+  // the table out of view. Their height changes when filters expand or wrap.
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("lg"));
+  const [controlsHeight, setControlsHeight] = useState(0);
+  const observeControls = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      setControlsHeight(element.offsetHeight),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const { rows } = table.getRowModel();
+  const scrollMargin = isMobile ? controlsHeight : 0;
 
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => tableContainerRef.current,
+    scrollMargin,
     estimateSize: () => 40, // Fixed row height
     overscan: 10, // Number of items to render outside of the visible area
   });
@@ -428,17 +444,10 @@ function RouteComponent() {
 
   const users = data?.users || EMPTY;
 
-  return (
+  const controls = (
     <Box
-      sx={{
-        height: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        p: 2,
-        flexShrink: 1,
-        alignItems: "flex-start",
-        overflow: "hidden",
-      }}
+      ref={isMobile ? observeControls : undefined}
+      sx={{ display: "flow-root", width: "100%", flexShrink: 0 }}
     >
       <Typography variant="h5" gutterBottom>
         {t("Contacts")}
@@ -461,7 +470,7 @@ function RouteComponent() {
                 </InputAdornment>
               ),
             }}
-            sx={{ minWidth: 300 }}
+            sx={{ width: 300, minWidth: 0 }}
             size="small"
           />
           <IconButton
@@ -591,19 +600,35 @@ function RouteComponent() {
           </Box>
         )}
       </Box>
+    </Box>
+  );
 
+  return (
+    <Box
+      ref={isMobile ? tableContainerRef : undefined}
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
+        p: 2,
+        alignItems: "flex-start",
+        overflowY: isMobile ? "auto" : "hidden",
+      }}
+    >
+      {controls}
       <Paper
         sx={{
-          flex: 1,
-          overflow: "auto",
+          flex: isMobile ? "none" : 1,
+          minHeight: 0,
           maxWidth: "100%",
         }}
       >
         <Box
-          ref={tableContainerRef}
+          ref={isMobile ? undefined : tableContainerRef}
           sx={{
-            height: "100%",
-            overflow: "auto",
+            height: isMobile ? "auto" : "100%",
+            overflowX: "auto",
           }}
         >
           {/* Header */}
@@ -677,7 +702,8 @@ function RouteComponent() {
                     top: 0,
                     left: 0,
                     height: `${virtualRow.size}px`,
-                    transform: `translateY(${virtualRow.start}px)`,
+                    boxSizing: "border-box",
+                    transform: `translateY(${virtualRow.start - scrollMargin}px)`,
                     display: "grid",
                     gridTemplateColumns: table
                       .getAllColumns()

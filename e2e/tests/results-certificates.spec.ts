@@ -117,6 +117,7 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
 
   await test.step("admin marks attendance on a narrow screen", async () => {
     const desktopViewport = page.viewportSize()!;
+    const session = await page.context().newCDPSession(page);
     await page.setViewportSize({ width: 320, height: 740 });
     try {
       await page.goto(`${attendancePath}?day=${first}`);
@@ -180,6 +181,21 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
         await expect(volunteer.getByText(day, { exact: true })).toBeVisible();
       }
 
+      // With browser controls visible, only the volunteer list should scroll.
+      await session.send("Emulation.setSmallViewportHeightDifferenceOverride", {
+        difference: 76,
+      });
+      const lastAction = main.getByRole("list").getByRole("button").last();
+      await lastAction.scrollIntoViewIfNeeded();
+      await expect(lastAction).toBeInViewport({ ratio: 1 });
+      await expect(daySelect).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return root.scrollHeight - root.clientHeight;
+        }),
+      ).toBe(0);
+
       const names = main
         .getByRole("listitem")
         .getByRole("heading", { level: 2 });
@@ -217,6 +233,7 @@ test("attendance -> assessment -> results -> certificates -> export", async ({
       await expect(volunteer.getByText(day2)).toBeVisible();
       await expect(volunteer.getByText(day1)).toHaveCount(0);
     } finally {
+      await session.detach();
       await page.setViewportSize(desktopViewport);
     }
   });

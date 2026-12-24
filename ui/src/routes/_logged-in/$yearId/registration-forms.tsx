@@ -135,7 +135,7 @@ function RouteComponent() {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        flexShrink: 0,
         display: "flex",
         flexDirection: "column",
         p: 2,

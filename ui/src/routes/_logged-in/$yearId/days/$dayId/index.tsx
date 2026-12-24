@@ -94,11 +94,10 @@ function RouteComponent() {
     <Box
       p={1}
       sx={{
-        height: "100vh",
+        flex: { xs: "none", lg: 1 },
         display: "flex",
         flexDirection: "column",
-        flexShrink: 1,
-        overflow: "hidden",
+        minHeight: 0,
       }}
     >
       <Typography variant="h4" component="h1" gutterBottom>
@@ -253,7 +252,7 @@ function AssignmentsTable({ assignments }: AssignmentsTableProps) {
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
             size="small"
-            sx={{ minWidth: 300 }}
+            sx={{ width: 300, minWidth: 0 }}
           />
           <IconButton
             onClick={() => setShowFilters(!showFilters)}
@@ -370,7 +369,7 @@ function AssignmentsTable({ assignments }: AssignmentsTableProps) {
         )}
       </Box>
 
-      <TableContainer component={Paper} sx={{ maxHeight: "80vh" }}>
+      <TableContainer component={Paper}>
         <Table stickyHeader>
           <TableHead>
             {table.getHeaderGroups().map((headerGroup) => (

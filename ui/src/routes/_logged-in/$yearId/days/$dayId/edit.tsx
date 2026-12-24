@@ -1262,10 +1262,7 @@ function RouteComponent() {
         onDragOver={isMobile ? undefined : handleDragOver}
         onDragEnd={isMobile ? undefined : handleDragEnd}
       >
-        <Box
-          onClick={clearSelection}
-          sx={{ minHeight: "100vh", width: "100%" }}
-        >
+        <Box onClick={clearSelection}>
           <Box
             sx={{
               display: "flex",
@@ -1282,7 +1279,7 @@ function RouteComponent() {
               // Mobile: bottom padding for bottom drawer
               ...(isMobile
                 ? {
-                    pb: isDrawerPinned ? "60vh" : "80px",
+                    pb: isDrawerPinned ? "60dvh" : "80px",
                     transition: "padding-bottom 0.3s ease-in-out",
                   }
                 : {}),
